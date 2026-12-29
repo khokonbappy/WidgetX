@@ -12,4 +12,6 @@
 *.aab
 *.jks
 *.keystore
+*.p12
+/keystore.properties
 gradle/wrapper/gradle-wrapper.jar.tmp
