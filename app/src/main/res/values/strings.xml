@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">WIDGET X</string>
+    <string name="widget_small_label">WIDGET X Small (2×2)</string>
+    <string name="widget_small_desc">Compact customizable cyberpunk widget with live telemetry.</string>
+    <string name="widget_medium_label">WIDGET X Medium (4×2)</string>
+    <string name="widget_medium_desc">Wide customizable clock, battery, or system HUD widget.</string>
+    <string name="widget_large_label">WIDGET X Large (4×4)</string>
+    <string name="widget_large_desc">Full dashboard widget with clock, battery, RAM, and storage.</string>
+</resources>

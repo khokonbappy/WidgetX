@@ -1,0 +1,15 @@
+*.iml
+.gradle/
+.kotlin/
+.idea/
+/local.properties
+/.DS_Store
+/captures
+.externalNativeBuild
+.cxx
+**/build/
+*.apk
+*.aab
+*.jks
+*.keystore
+gradle/wrapper/gradle-wrapper.jar.tmp
