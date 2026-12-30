@@ -169,6 +169,14 @@ object WidgetSpecValidator {
                     if (component.sizeSp !in 12f..84f) {
                         errors += ValidationIssue("$path.sizeSp", "Clock size must be between 12 and 84 sp.")
                     }
+                    if (component.label.length > 32) {
+                        errors += ValidationIssue("$path.label", "Clock label must be 32 characters or fewer.")
+                    }
+                    component.timeZoneId?.let { tz ->
+                        if (tz.isNotBlank() && !com.widgetx.core.util.TimeWidgetUtils.isValidTimeZone(tz)) {
+                            errors += ValidationIssue("$path.timeZoneId", "Unsupported time zone '$tz'.")
+                        }
+                    }
                     component.colorHex?.let { checkColor(it, "$path.colorHex", errors) }
                     component.accentHex?.let { checkColor(it, "$path.accentHex", errors) }
                 }
@@ -233,6 +241,26 @@ object WidgetSpecValidator {
                 }
 
                 is WidgetComponent.CalendarInfo -> {
+                    component.accentHex?.let { checkColor(it, "$path.accentHex", errors) }
+                }
+
+                is WidgetComponent.Countdown -> {
+                    if (component.label.length > 40) {
+                        errors += ValidationIssue("$path.label", "Countdown label must be 40 characters or fewer.")
+                    }
+                    if (!com.widgetx.core.util.TimeWidgetUtils.isValidIsoDate(component.targetIsoDate)) {
+                        errors += ValidationIssue("$path.targetIsoDate", "Expected ISO date YYYY-MM-DD.")
+                    }
+                    component.accentHex?.let { checkColor(it, "$path.accentHex", errors) }
+                }
+
+                is WidgetComponent.MetricTile -> {
+                    if (component.label.length > 32) {
+                        errors += ValidationIssue("$path.label", "Metric label must be 32 characters or fewer.")
+                    }
+                    if (component.fallbackValue.length > 48) {
+                        errors += ValidationIssue("$path.fallbackValue", "Metric fallback must be 48 characters or fewer.")
+                    }
                     component.accentHex?.let { checkColor(it, "$path.accentHex", errors) }
                 }
 

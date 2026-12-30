@@ -35,7 +35,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests
-        run: ./gradlew :core:test :widget-builder:testDebugUnitTest :ai-designer:testDebugUnitTest :data-integrations:testDebugUnitTest --stacktrace
+        run: ./gradlew :core:test :widget-library:test :widget-builder:testDebugUnitTest :ai-designer:testDebugUnitTest :data-integrations:testDebugUnitTest --stacktrace
 
       - name: Verify release signing secrets and decode keystore
         env:
@@ -93,6 +93,7 @@ jobs:
           name: widgetx-test-reports
           path: |
             core/build/reports/tests/
+            widget-library/build/reports/tests/
             widget-builder/build/reports/tests/
             ai-designer/build/reports/tests/
             data-integrations/build/reports/tests/

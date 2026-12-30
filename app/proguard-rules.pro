@@ -16,6 +16,8 @@
 }
 -keep class com.widgetx.core.model.** { *; }
 -keep class com.widgetx.core.backup.** { *; }
+-keep class com.widgetx.data.external.CachedHourlyPoint { *; }
+-keep class com.widgetx.data.external.CachedForecastDay { *; }
 -keep class com.widgetx.data.external.CachedWeatherRecord { *; }
 -keep class com.widgetx.data.external.CachedMarketRecord { *; }
 

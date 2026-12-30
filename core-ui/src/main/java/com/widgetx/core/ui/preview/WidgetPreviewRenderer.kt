@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -50,13 +49,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.widgetx.core.model.BackgroundType
 import com.widgetx.core.model.LayoutOrientation
-import com.widgetx.core.model.WidgetAlignment
 import com.widgetx.core.model.WidgetComponent
 import com.widgetx.core.model.WidgetDataBinding
 import com.widgetx.core.model.WidgetFontFamily
 import com.widgetx.core.model.WidgetSpec
 import com.widgetx.core.ui.theme.OrbitronFamily
 import com.widgetx.core.ui.theme.RajdhaniFamily
+import com.widgetx.core.util.TimeWidgetUtils
 import com.widgetx.core.validation.WidgetSpecValidator
 import com.widgetx.data.model.WidgetRuntimeData
 import java.text.SimpleDateFormat
@@ -149,6 +148,7 @@ private fun RenderComponent(
     component: WidgetComponent,
     spec: WidgetSpec,
     data: WidgetRuntimeData,
+    modifier: Modifier = Modifier,
 ) {
     val defaultText = parseHex(spec.palette.onSurfaceHex, Color(0xFFF4F7FF))
     val mutedText = parseHex(spec.palette.onSurfaceMutedHex, Color(0xFF9AA4BF))
@@ -166,35 +166,51 @@ private fun RenderComponent(
                 letterSpacing = component.letterSpacingSp.sp,
                 maxLines = component.maxLines,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(if (component.alignment == WidgetAlignment.CENTER) 1f else 1f),
+                modifier = modifier,
             )
         }
 
         is WidgetComponent.Clock -> {
-            val now = Date(data.timestampMillis)
-            val pattern = buildString {
-                append(if (component.use24Hour) "HH:mm" else "hh:mm")
-                if (component.showSeconds) append(":ss")
-            }
-            val timeStr = SimpleDateFormat(pattern, Locale.getDefault()).format(now)
-            val dateStr = SimpleDateFormat("EEE, MMM dd", Locale.getDefault()).format(now).uppercase()
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val timeStr = TimeWidgetUtils.formatClock(
+                timestampMillis = data.timestampMillis,
+                use24Hour = component.use24Hour,
+                showSeconds = component.showSeconds,
+                timeZoneId = component.timeZoneId,
+            )
+            val dateStr = TimeWidgetUtils.formatDate(data.timestampMillis, component.timeZoneId)
+            val tzTag = TimeWidgetUtils.formatUtcOffsetLabel(component.timeZoneId, data.timestampMillis)
+            val accentColor = component.accentHex?.let { parseHex(it, accent) } ?: mutedText
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                if (component.label.isNotBlank()) {
+                    val hdr = if (tzTag.isNotEmpty()) "${component.label} · $tzTag" else component.label
+                    Text(
+                        text = hdr.uppercase(Locale.getDefault()),
+                        color = accentColor,
+                        fontSize = 10.sp,
+                        fontFamily = OrbitronFamily,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        maxLines = 1,
+                    )
+                }
                 Text(
                     text = timeStr,
                     color = component.colorHex?.let { parseHex(it, defaultText) } ?: defaultText,
                     fontSize = component.sizeSp.sp,
                     fontFamily = OrbitronFamily,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp,
+                    letterSpacing = 1.4.sp,
+                    maxLines = 1,
                 )
                 if (component.showDate) {
                     Text(
                         text = dateStr,
-                        color = component.accentHex?.let { parseHex(it, accent) } ?: mutedText,
-                        fontSize = 12.sp,
+                        color = accentColor,
+                        fontSize = 11.sp,
                         fontFamily = RajdhaniFamily,
                         fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.1.sp,
+                        letterSpacing = 1.0.sp,
+                        maxLines = 1,
                     )
                 }
             }
@@ -204,6 +220,7 @@ private fun RenderComponent(
             val tint = component.colorHex?.let { parseHex(it, accent) } ?: accent
             val pctText = data.batteryPercent?.let { "$it%" } ?: "--%"
             Row(
+                modifier = modifier,
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -224,7 +241,7 @@ private fun RenderComponent(
                         )
                     }
                     if (component.showStatus) {
-                        val tempSuffix = data.batteryTempC?.let { " · ${"%.1f".format(it)}°C" } ?: ""
+                        val tempSuffix = data.batteryTempC?.let { " · ${"%.1f".format(Locale.US, it)}°C" } ?: ""
                         Text(
                             text = "${data.batteryStatusLabel}$tempSuffix",
                             color = mutedText,
@@ -243,16 +260,18 @@ private fun RenderComponent(
                 WidgetDataBinding.BATTERY_PERCENT -> (data.batteryPercent ?: 0) / 100f
                 WidgetDataBinding.RAM_USED_PERCENT -> (data.ramUsedPercent ?: 0) / 100f
                 WidgetDataBinding.STORAGE_USED_PERCENT -> (data.storageUsedPercent ?: 0) / 100f
+                WidgetDataBinding.CPU_USAGE_PERCENT -> (data.cpuUsagePercent ?: 0) / 100f
                 else -> component.value
             }.coerceIn(0f, 1f)
             val pctLabel = when (component.binding) {
                 WidgetDataBinding.BATTERY_PERCENT -> data.batteryPercent?.let { "$it%" } ?: "--"
                 WidgetDataBinding.RAM_USED_PERCENT -> data.ramUsedPercent?.let { "$it% (${data.ramSummary})" } ?: "Unavailable"
                 WidgetDataBinding.STORAGE_USED_PERCENT -> data.storageUsedPercent?.let { "$it%" } ?: "Unavailable"
+                WidgetDataBinding.CPU_USAGE_PERCENT -> data.cpuUsagePercent?.let { "$it%" } ?: "OS Locked"
                 else -> "${(fraction * 100).toInt()}%"
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -295,14 +314,14 @@ private fun RenderComponent(
                 imageVector = resolveIcon(component.iconName),
                 contentDescription = component.iconName,
                 tint = component.tintHex?.let { parseHex(it, accent) } ?: accent,
-                modifier = Modifier.size(component.sizeDp.dp),
+                modifier = modifier.size(component.sizeDp.dp),
             )
         }
 
         is WidgetComponent.Shape -> {
             val fill = component.colorHex?.let { parseHex(it, accent) } ?: accent
             Box(
-                modifier = Modifier
+                modifier = modifier
                     .then(
                         component.widthDp?.let { Modifier.width(it.dp) }
                             ?: Modifier.fillMaxWidth()
@@ -315,7 +334,7 @@ private fun RenderComponent(
 
         is WidgetComponent.Image -> {
             Box(
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxWidth()
                     .height(52.dp)
                     .clip(RoundedCornerShape(component.cornerRadiusDp.dp))
@@ -333,24 +352,59 @@ private fun RenderComponent(
 
         is WidgetComponent.WeatherInfo -> {
             val tint = component.accentHex?.let { parseHex(it, accent) } ?: accent
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Cloud, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
-                Column {
-                    Text(
-                        text = data.weatherTempLabel ?: "No API",
-                        color = defaultText,
-                        fontSize = 20.sp,
-                        fontFamily = OrbitronFamily,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (component.showCondition) {
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Cloud, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+                    Column {
                         Text(
-                            text = data.weatherConditionLabel ?: "Connect in Phase 6",
-                            color = mutedText,
-                            fontSize = 12.sp,
-                            fontFamily = RajdhaniFamily,
+                            text = (data.weatherTempLabel ?: "No API") +
+                                (data.weatherFeelsLikeLabel?.let { " · $it" } ?: ""),
+                            color = defaultText,
+                            fontSize = 19.sp,
+                            fontFamily = OrbitronFamily,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (component.showCondition) {
+                            val src = data.weatherSourceLabel?.let { " [$it]" } ?: ""
+                            Text(
+                                text = (data.weatherConditionLabel ?: "Set city or GPS in Settings") + src,
+                                color = mutedText,
+                                fontSize = 11.sp,
+                                fontFamily = RajdhaniFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
+                }
+                if (component.showDetails && (data.weatherHumidityLabel != null || data.weatherWindLabel != null)) {
+                    val details = listOfNotNull(
+                        data.weatherHumidityLabel?.let { "Humidity $it" },
+                        data.weatherWindLabel?.let { "Wind $it" },
+                    ).joinToString(" · ")
+                    Text(details, color = tint, fontSize = 11.sp, fontFamily = RajdhaniFamily, fontWeight = FontWeight.SemiBold)
+                }
+                if (component.showForecast && data.weatherHourlyLabel != null) {
+                    Text(
+                        text = data.weatherHourlyLabel.orEmpty(),
+                        color = tint,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (component.showForecast && data.weatherForecastLabel != null) {
+                    Text(
+                        text = data.weatherForecastLabel.orEmpty(),
+                        color = mutedText,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -358,7 +412,7 @@ private fun RenderComponent(
         is WidgetComponent.MusicControls -> {
             val tint = component.accentHex?.let { parseHex(it, accent) } ?: accent
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -388,7 +442,7 @@ private fun RenderComponent(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = data.musicArtist ?: "Notification Listener (Phase 6)",
+                                text = data.musicArtist ?: "Notification Listener (Optional)",
                                 color = mutedText,
                                 fontSize = 11.sp,
                                 fontFamily = RajdhaniFamily,
@@ -416,7 +470,7 @@ private fun RenderComponent(
 
         is WidgetComponent.CalendarInfo -> {
             val tint = component.accentHex?.let { parseHex(it, accent) } ?: accent
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
                 Column {
                     Text(
@@ -436,16 +490,80 @@ private fun RenderComponent(
             }
         }
 
+        is WidgetComponent.Countdown -> {
+            val tint = component.accentHex?.let { parseHex(it, accent) } ?: accent
+            val remaining = TimeWidgetUtils.formatCountdown(component.targetIsoDate, data.timestampMillis)
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = "${component.label.uppercase(Locale.getDefault())} · ${component.targetIsoDate}",
+                    color = tint,
+                    fontSize = 10.sp,
+                    fontFamily = OrbitronFamily,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.0.sp,
+                    maxLines = 1,
+                )
+                Text(
+                    text = remaining,
+                    color = defaultText,
+                    fontSize = 19.sp,
+                    fontFamily = OrbitronFamily,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        is WidgetComponent.MetricTile -> {
+            val tint = component.accentHex?.let { parseHex(it, accent) } ?: accent
+            val value = resolveBindingText(component.binding, data).ifEmpty { component.fallbackValue }
+            Column(
+                modifier = modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(tint.copy(alpha = 0.12f))
+                    .border(1.dp, tint.copy(alpha = 0.32f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = component.label.uppercase(Locale.getDefault()),
+                    color = tint,
+                    fontSize = 9.sp,
+                    fontFamily = OrbitronFamily,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.9.sp,
+                    maxLines = 1,
+                )
+                Text(
+                    text = value,
+                    color = defaultText,
+                    fontSize = 13.sp,
+                    fontFamily = RajdhaniFamily,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
         is WidgetComponent.Container -> {
             if (component.orientation == LayoutOrientation.ROW) {
                 Row(
+                    modifier = modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(component.spacingDp.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    component.children.forEach { child -> RenderComponent(child, spec, data) }
+                    component.children.forEach { child ->
+                        val childMod = if (child is WidgetComponent.MetricTile || child is WidgetComponent.Countdown) {
+                            Modifier.weight(1f)
+                        } else Modifier
+                        RenderComponent(child, spec, data, childMod)
+                    }
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(component.spacingDp.dp)) {
+                Column(
+                    modifier = modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(component.spacingDp.dp),
+                ) {
                     component.children.forEach { child -> RenderComponent(child, spec, data) }
                 }
             }
@@ -458,22 +576,35 @@ private fun resolveBindingText(binding: WidgetDataBinding, data: WidgetRuntimeDa
     WidgetDataBinding.TIME_24H -> SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(data.timestampMillis))
     WidgetDataBinding.TIME_12H -> SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(data.timestampMillis))
     WidgetDataBinding.TIME_SECONDS -> SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(data.timestampMillis))
-    WidgetDataBinding.DATE_FULL -> SimpleDateFormat("EEEE, MMM dd", Locale.getDefault()).format(Date(data.timestampMillis))
-    WidgetDataBinding.DATE_SHORT -> SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(data.timestampMillis))
-    WidgetDataBinding.DAY_OF_WEEK -> SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(data.timestampMillis))
+    WidgetDataBinding.DATE_FULL -> SimpleDateFormat("EEE, MMM dd", Locale.getDefault()).format(Date(data.timestampMillis)).uppercase(Locale.getDefault())
+    WidgetDataBinding.DATE_SHORT -> SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(data.timestampMillis)).uppercase(Locale.getDefault())
+    WidgetDataBinding.DAY_OF_WEEK -> SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(data.timestampMillis)).uppercase(Locale.getDefault())
     WidgetDataBinding.BATTERY_PERCENT -> data.batteryPercent?.let { "$it%" } ?: "--%"
     WidgetDataBinding.BATTERY_STATUS -> data.batteryStatusLabel
-    WidgetDataBinding.BATTERY_TEMP -> data.batteryTempC?.let { "${"%.1f".format(it)}°C" } ?: "--°C"
+    WidgetDataBinding.BATTERY_TEMP -> data.batteryTempC?.let { "${"%.1f".format(Locale.US, it)}°C" } ?: "--°C"
+    WidgetDataBinding.BATTERY_HEALTH -> data.batteryHealthLabel
+    WidgetDataBinding.BATTERY_VOLTAGE -> data.batteryVoltageV?.let { "${"%.2f".format(Locale.US, it)}V" } ?: "--V"
+    WidgetDataBinding.BATTERY_PLUG_TYPE -> data.batteryPlugLabel
     WidgetDataBinding.RAM_USED_PERCENT -> data.ramUsedPercent?.let { "$it%" } ?: "--%"
     WidgetDataBinding.RAM_SUMMARY -> data.ramSummary
     WidgetDataBinding.STORAGE_USED_PERCENT -> data.storageUsedPercent?.let { "$it%" } ?: "--%"
     WidgetDataBinding.STORAGE_SUMMARY -> data.storageSummary
+    WidgetDataBinding.CPU_INFO -> data.cpuInfoLabel
+    WidgetDataBinding.CPU_USAGE_PERCENT -> data.cpuUsagePercent?.let { "$it%" } ?: "OS Locked"
+    WidgetDataBinding.SYSTEM_UPTIME -> data.systemUptimeLabel
     WidgetDataBinding.DEVICE_MODEL -> data.deviceModel
     WidgetDataBinding.ANDROID_VERSION -> data.androidVersion
     WidgetDataBinding.NETWORK_TYPE -> data.networkType
     WidgetDataBinding.NETWORK_STATUS -> if (data.networkConnected) "Connected" else "Offline"
-    WidgetDataBinding.WEATHER_TEMP -> data.weatherTempLabel ?: "--"
-    WidgetDataBinding.WEATHER_CONDITION -> data.weatherConditionLabel ?: "Not connected"
+    WidgetDataBinding.NETWORK_DOWN_SPEED -> data.networkDownSpeedLabel
+    WidgetDataBinding.NETWORK_UP_SPEED -> data.networkUpSpeedLabel
+    WidgetDataBinding.WEATHER_TEMP -> data.weatherTempLabel ?: "No API"
+    WidgetDataBinding.WEATHER_FEELS_LIKE -> data.weatherFeelsLikeLabel ?: "--"
+    WidgetDataBinding.WEATHER_CONDITION -> data.weatherConditionLabel ?: "Not set"
+    WidgetDataBinding.WEATHER_HUMIDITY -> data.weatherHumidityLabel ?: "--"
+    WidgetDataBinding.WEATHER_WIND -> data.weatherWindLabel ?: "--"
+    WidgetDataBinding.WEATHER_HOURLY -> data.weatherHourlyLabel ?: "Sync weather in Settings"
+    WidgetDataBinding.WEATHER_FORECAST -> data.weatherForecastLabel ?: "Set city in Settings"
     WidgetDataBinding.MUSIC_TITLE -> data.musicTitle ?: "No active track"
     WidgetDataBinding.MUSIC_ARTIST -> data.musicArtist ?: ""
     WidgetDataBinding.CALENDAR_NEXT_EVENT -> data.nextCalendarEvent ?: "No event"

@@ -16,7 +16,7 @@ data class ComponentDescriptor(
 object ComponentRegistry {
     val supportedComponents: List<ComponentDescriptor> = listOf(
         ComponentDescriptor("text", "Text", supportsDataBinding = true, glanceCompatible = true),
-        ComponentDescriptor("clock", "Clock", supportsDataBinding = true, glanceCompatible = true),
+        ComponentDescriptor("clock", "Clock / World", supportsDataBinding = true, glanceCompatible = true),
         ComponentDescriptor("battery", "Battery Indicator", supportsDataBinding = true, glanceCompatible = true),
         ComponentDescriptor("progress", "Progress Bar", supportsDataBinding = true, glanceCompatible = true),
         ComponentDescriptor("icon", "Icon", supportsDataBinding = false, glanceCompatible = true),
@@ -25,6 +25,8 @@ object ComponentRegistry {
         ComponentDescriptor("weather", "Weather Info", supportsDataBinding = true, glanceCompatible = true),
         ComponentDescriptor("music", "Music Controls", supportsDataBinding = true, glanceCompatible = true),
         ComponentDescriptor("calendar", "Calendar Info", supportsDataBinding = true, glanceCompatible = true),
+        ComponentDescriptor("countdown", "Countdown", supportsDataBinding = false, glanceCompatible = true),
+        ComponentDescriptor("metric_tile", "HUD Metric Tile", supportsDataBinding = true, glanceCompatible = true),
         ComponentDescriptor("container", "Container", supportsDataBinding = false, glanceCompatible = true),
     )
 
@@ -39,6 +41,8 @@ object ComponentRegistry {
         is WidgetComponent.WeatherInfo -> supportedComponents[7]
         is WidgetComponent.MusicControls -> supportedComponents[8]
         is WidgetComponent.CalendarInfo -> supportedComponents[9]
-        is WidgetComponent.Container -> supportedComponents[10]
+        is WidgetComponent.Countdown -> supportedComponents[10]
+        is WidgetComponent.MetricTile -> supportedComponents[11]
+        is WidgetComponent.Container -> supportedComponents[12]
     }
 }

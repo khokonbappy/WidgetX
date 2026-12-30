@@ -102,13 +102,15 @@ palette ({primaryHex, secondaryHex, accentHex, onSurfaceHex, onSurfaceMutedHex})
 typography ({displayFont: ORBITRON|RAJDHANI|SYSTEM_SANS|SYSTEM_MONO, bodyFont, baseSizeSp: 8..48}),
 border ({enabled, colorHex, widthDp: 0..6, opacity: 0..1}),
 padding ({horizontalDp: 0..40, verticalDp: 0..40}),
-components (array of typed objects with discriminator "type": text, clock, battery, progress, icon, shape, image, weather, music, calendar, container),
+components (array of typed objects with discriminator "type": text, clock, battery, progress, icon, shape, image, weather, music, calendar, countdown, metric_tile, container),
 defaultAction ({type: OPEN_APP|OPEN_ROUTE|OPEN_SYSTEM_SETTINGS|REFRESH_WIDGET, target}),
 tags, isBuiltIn (false).
 All colors MUST be #RRGGBB or #AARRGGBB hex strings.
+Clock supports optional timeZoneId (valid IANA ID like Asia/Dhaka, UTC, Asia/Tokyo) and label.
+Countdown requires targetIsoDate (YYYY-MM-DD) and label.
 Allowed icons: bolt, battery, clock, wifi, cpu, memory, storage, music, weather, calendar, shield, gaming, spark, globe, heart.
 Allowed routes: home, explore, create, ai_designer, my_widgets, settings.
-Allowed bindings: NONE, TIME_24H, TIME_12H, TIME_SECONDS, DATE_FULL, DATE_SHORT, DAY_OF_WEEK, BATTERY_PERCENT, BATTERY_STATUS, BATTERY_TEMP, RAM_USED_PERCENT, RAM_SUMMARY, STORAGE_USED_PERCENT, STORAGE_SUMMARY, DEVICE_MODEL, ANDROID_VERSION, NETWORK_TYPE, NETWORK_STATUS, WEATHER_TEMP, WEATHER_CONDITION, MUSIC_TITLE, MUSIC_ARTIST, CALENDAR_NEXT_EVENT.
+Allowed bindings: NONE, TIME_24H, TIME_12H, TIME_SECONDS, DATE_FULL, DATE_SHORT, DAY_OF_WEEK, BATTERY_PERCENT, BATTERY_STATUS, BATTERY_TEMP, BATTERY_HEALTH, BATTERY_VOLTAGE, BATTERY_PLUG_TYPE, RAM_USED_PERCENT, RAM_SUMMARY, STORAGE_USED_PERCENT, STORAGE_SUMMARY, CPU_INFO, CPU_USAGE_PERCENT, SYSTEM_UPTIME, DEVICE_MODEL, ANDROID_VERSION, NETWORK_TYPE, NETWORK_STATUS, NETWORK_DOWN_SPEED, NETWORK_UP_SPEED, WEATHER_TEMP, WEATHER_FEELS_LIKE, WEATHER_CONDITION, WEATHER_HUMIDITY, WEATHER_WIND, WEATHER_HOURLY, WEATHER_FORECAST, MUSIC_TITLE, MUSIC_ARTIST, CALENDAR_NEXT_EVENT.
 Never include code, URLs, or scripts.
 """
 }

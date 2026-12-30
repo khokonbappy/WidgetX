@@ -144,16 +144,29 @@ enum class WidgetDataBinding(val key: String, val requiresNetwork: Boolean = fal
     BATTERY_PERCENT("system.battery.percent"),
     BATTERY_STATUS("system.battery.status"),
     BATTERY_TEMP("system.battery.temp"),
+    BATTERY_HEALTH("system.battery.health"),
+    BATTERY_VOLTAGE("system.battery.voltage"),
+    BATTERY_PLUG_TYPE("system.battery.plug_type"),
     RAM_USED_PERCENT("system.ram.used_percent"),
     RAM_SUMMARY("system.ram.summary"),
     STORAGE_USED_PERCENT("system.storage.used_percent"),
     STORAGE_SUMMARY("system.storage.summary"),
+    CPU_INFO("system.cpu.info"),
+    CPU_USAGE_PERCENT("system.cpu.usage_percent"),
+    SYSTEM_UPTIME("system.device.uptime"),
     DEVICE_MODEL("system.device.model"),
     ANDROID_VERSION("system.device.android_version"),
     NETWORK_TYPE("system.network.type"),
     NETWORK_STATUS("system.network.status"),
+    NETWORK_DOWN_SPEED("system.network.down_speed"),
+    NETWORK_UP_SPEED("system.network.up_speed"),
     WEATHER_TEMP("ext.weather.temp", requiresNetwork = true),
+    WEATHER_FEELS_LIKE("ext.weather.feels_like", requiresNetwork = true),
     WEATHER_CONDITION("ext.weather.condition", requiresNetwork = true),
+    WEATHER_HUMIDITY("ext.weather.humidity", requiresNetwork = true),
+    WEATHER_WIND("ext.weather.wind", requiresNetwork = true),
+    WEATHER_HOURLY("ext.weather.hourly", requiresNetwork = true),
+    WEATHER_FORECAST("ext.weather.forecast", requiresNetwork = true),
     MUSIC_TITLE("media.track.title"),
     MUSIC_ARTIST("media.track.artist"),
     CALENDAR_NEXT_EVENT("user.calendar.next_event"),
@@ -210,6 +223,8 @@ sealed interface WidgetComponent {
         val colorHex: String? = null,
         val accentHex: String? = null,
         val analog: Boolean = false,
+        val timeZoneId: String? = null,
+        val label: String = "",
         override val alignment: WidgetAlignment = WidgetAlignment.START,
         override val binding: WidgetDataBinding = WidgetDataBinding.TIME_24H,
         override val action: WidgetAction? = null,
@@ -286,6 +301,8 @@ sealed interface WidgetComponent {
     data class WeatherInfo(
         override val id: String,
         val showCondition: Boolean = true,
+        val showDetails: Boolean = false,
+        val showForecast: Boolean = false,
         val accentHex: String? = null,
         override val alignment: WidgetAlignment = WidgetAlignment.START,
         override val binding: WidgetDataBinding = WidgetDataBinding.WEATHER_TEMP,
@@ -310,6 +327,30 @@ sealed interface WidgetComponent {
         val accentHex: String? = null,
         override val alignment: WidgetAlignment = WidgetAlignment.START,
         override val binding: WidgetDataBinding = WidgetDataBinding.CALENDAR_NEXT_EVENT,
+        override val action: WidgetAction? = null,
+    ) : WidgetComponent
+
+    @Serializable
+    @SerialName("countdown")
+    data class Countdown(
+        override val id: String,
+        val label: String = "LAUNCH",
+        val targetIsoDate: String = "2027-01-01",
+        val accentHex: String? = null,
+        override val alignment: WidgetAlignment = WidgetAlignment.START,
+        override val binding: WidgetDataBinding = WidgetDataBinding.NONE,
+        override val action: WidgetAction? = null,
+    ) : WidgetComponent
+
+    @Serializable
+    @SerialName("metric_tile")
+    data class MetricTile(
+        override val id: String,
+        val label: String = "METRIC",
+        val fallbackValue: String = "--",
+        val accentHex: String? = null,
+        override val alignment: WidgetAlignment = WidgetAlignment.START,
+        override val binding: WidgetDataBinding = WidgetDataBinding.NONE,
         override val action: WidgetAction? = null,
     ) : WidgetComponent
 

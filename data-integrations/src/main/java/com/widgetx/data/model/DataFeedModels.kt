@@ -12,16 +12,34 @@ sealed interface DataFeedState<out T> {
     data class Error(val message: String) : DataFeedState<Nothing>
 }
 
+data class HourlyForecastPoint(
+    val hourLabel: String,
+    val temperatureC: Double,
+    val weatherCode: Int,
+)
+
+data class ForecastDay(
+    val isoDate: String,
+    val tempMaxC: Double,
+    val tempMinC: Double,
+    val weatherCode: Int,
+    val conditionLabel: String,
+)
+
 data class WeatherSnapshot(
     val locationLabel: String,
     val latitude: Double,
     val longitude: Double,
     val temperatureC: Double,
+    val feelsLikeC: Double? = null,
     val humidityPercent: Int?,
     val windSpeedKmh: Double?,
     val weatherCode: Int,
     val conditionLabel: String,
     val fetchedAtMillis: Long,
+    val sourceLabel: String = "Open-Meteo",
+    val hourlyPoints: List<HourlyForecastPoint> = emptyList(),
+    val forecastDays: List<ForecastDay> = emptyList(),
 )
 
 data class MarketSnapshot(

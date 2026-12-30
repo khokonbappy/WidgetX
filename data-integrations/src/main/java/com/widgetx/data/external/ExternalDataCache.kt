@@ -1,11 +1,29 @@
 package com.widgetx.data.external
 
 import android.content.Context
+import com.widgetx.data.model.ForecastDay
 import com.widgetx.data.model.GeocodedLocation
+import com.widgetx.data.model.HourlyForecastPoint
 import com.widgetx.data.model.MarketSnapshot
 import com.widgetx.data.model.WeatherSnapshot
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+
+@Serializable
+private data class CachedHourlyPoint(
+    val hourLabel: String,
+    val temperatureC: Double,
+    val weatherCode: Int = 0,
+)
+
+@Serializable
+private data class CachedForecastDay(
+    val isoDate: String,
+    val tempMaxC: Double,
+    val tempMinC: Double,
+    val weatherCode: Int = 0,
+    val conditionLabel: String = "Variable",
+)
 
 @Serializable
 private data class CachedWeatherRecord(
@@ -13,11 +31,15 @@ private data class CachedWeatherRecord(
     val latitude: Double,
     val longitude: Double,
     val temperatureC: Double,
+    val feelsLikeC: Double? = null,
     val humidityPercent: Int? = null,
     val windSpeedKmh: Double? = null,
     val weatherCode: Int = 0,
     val conditionLabel: String,
     val fetchedAtMillis: Long,
+    val sourceLabel: String = "Open-Meteo",
+    val hourlyPoints: List<CachedHourlyPoint> = emptyList(),
+    val forecastDays: List<CachedForecastDay> = emptyList(),
 )
 
 @Serializable
@@ -53,15 +75,11 @@ class ExternalDataCache(context: Context) {
         return GeocodedLocation(name = name, country = country, latitude = lat, longitude = lon)
     }
 
-    fun clearWeatherLocation() {
-        prefs.edit()
-            .remove(KEY_LOC_NAME)
-            .remove(KEY_LOC_COUNTRY)
-            .remove(KEY_LOC_LAT)
-            .remove(KEY_LOC_LON)
-            .remove(KEY_WEATHER_JSON)
-            .apply()
+    fun setAutoLocationEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_LOC, enabled).apply()
     }
+
+    fun isAutoLocationEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_LOC, false)
 
     fun saveWeather(snapshot: WeatherSnapshot) {
         val rec = CachedWeatherRecord(
@@ -69,11 +87,19 @@ class ExternalDataCache(context: Context) {
             latitude = snapshot.latitude,
             longitude = snapshot.longitude,
             temperatureC = snapshot.temperatureC,
+            feelsLikeC = snapshot.feelsLikeC,
             humidityPercent = snapshot.humidityPercent,
             windSpeedKmh = snapshot.windSpeedKmh,
             weatherCode = snapshot.weatherCode,
             conditionLabel = snapshot.conditionLabel,
             fetchedAtMillis = snapshot.fetchedAtMillis,
+            sourceLabel = snapshot.sourceLabel,
+            hourlyPoints = snapshot.hourlyPoints.map {
+                CachedHourlyPoint(it.hourLabel, it.temperatureC, it.weatherCode)
+            },
+            forecastDays = snapshot.forecastDays.map {
+                CachedForecastDay(it.isoDate, it.tempMaxC, it.tempMinC, it.weatherCode, it.conditionLabel)
+            },
         )
         prefs.edit().putString(KEY_WEATHER_JSON, json.encodeToString(CachedWeatherRecord.serializer(), rec)).apply()
     }
@@ -86,11 +112,19 @@ class ExternalDataCache(context: Context) {
             latitude = rec.latitude,
             longitude = rec.longitude,
             temperatureC = rec.temperatureC,
+            feelsLikeC = rec.feelsLikeC,
             humidityPercent = rec.humidityPercent,
             windSpeedKmh = rec.windSpeedKmh,
             weatherCode = rec.weatherCode,
             conditionLabel = rec.conditionLabel,
             fetchedAtMillis = rec.fetchedAtMillis,
+            sourceLabel = rec.sourceLabel,
+            hourlyPoints = rec.hourlyPoints.map {
+                HourlyForecastPoint(it.hourLabel, it.temperatureC, it.weatherCode)
+            },
+            forecastDays = rec.forecastDays.map {
+                ForecastDay(it.isoDate, it.tempMaxC, it.tempMinC, it.weatherCode, it.conditionLabel)
+            },
         )
     }.getOrNull()
 
@@ -121,6 +155,7 @@ class ExternalDataCache(context: Context) {
         private const val KEY_LOC_COUNTRY = "loc_country"
         private const val KEY_LOC_LAT = "loc_lat"
         private const val KEY_LOC_LON = "loc_lon"
+        private const val KEY_AUTO_LOC = "auto_loc_enabled"
         private const val KEY_WEATHER_JSON = "weather_json"
         private const val KEY_MARKET_JSON = "market_json"
         const val STALE_THRESHOLD_MILLIS = 2L * 60L * 60L * 1000L // 2 hours

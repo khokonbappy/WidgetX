@@ -34,6 +34,7 @@ import com.widgetx.core.model.WidgetActionType
 import com.widgetx.core.model.WidgetComponent
 import com.widgetx.core.model.WidgetDataBinding
 import com.widgetx.core.model.WidgetSpec
+import com.widgetx.core.util.TimeWidgetUtils
 import com.widgetx.data.model.WidgetRuntimeData
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -42,9 +43,6 @@ import java.util.Locale
 /**
  * Native Jetpack Glance renderer that maps a validated WidgetSpec + live WidgetRuntimeData
  * to actual Android Home Screen RemoteViews via Glance.
- *
- * Uses lightweight solid/translucent backgrounds and nested border boxes to avoid
- * exceeding Android RemoteViews' 1 MB Binder transaction limit.
  */
 @Composable
 fun WidgetXGlanceContent(
@@ -176,6 +174,7 @@ private fun RenderGlanceComponent(
     data: WidgetRuntimeData,
     appWidgetId: Int,
     onRefreshAction: Action?,
+    extraModifier: GlanceModifier = GlanceModifier,
 ) {
     val defaultText = parseComposeColor(spec.palette.onSurfaceHex, Color(0xFFF4F7FF))
     val mutedText = parseComposeColor(spec.palette.onSurfaceMutedHex, Color(0xFF9AA4BF))
@@ -184,7 +183,7 @@ private fun RenderGlanceComponent(
     val clickAction = component.action?.let {
         resolveGlanceAction(context, it, appWidgetId, onRefreshAction)
     }
-    val clickMod = if (clickAction != null) GlanceModifier.clickable(clickAction) else GlanceModifier
+    val clickMod = if (clickAction != null) extraModifier.clickable(clickAction) else extraModifier
 
     when (component) {
         is WidgetComponent.Text -> {
@@ -193,7 +192,7 @@ private fun RenderGlanceComponent(
                 text = content,
                 style = TextStyle(
                     color = ColorProvider(component.colorHex?.let { parseComposeColor(it, defaultText) } ?: defaultText),
-                    fontSize = component.sizeSp.coerceIn(10f, 36f).sp,
+                    fontSize = component.sizeSp.coerceIn(10f, 32f).sp,
                     fontWeight = if (component.bold) FontWeight.Bold else FontWeight.Medium,
                 ),
                 maxLines = component.maxLines,
@@ -202,19 +201,29 @@ private fun RenderGlanceComponent(
         }
 
         is WidgetComponent.Clock -> {
-            val now = Date(data.timestampMillis)
-            val pattern = buildString {
-                append(if (component.use24Hour) "HH:mm" else "hh:mm")
-                if (component.showSeconds) append(":ss")
-            }
-            val timeStr = SimpleDateFormat(pattern, Locale.getDefault()).format(now)
-            val dateStr = SimpleDateFormat("EEE, MMM dd", Locale.getDefault()).format(now).uppercase(Locale.getDefault())
+            val timeStr = TimeWidgetUtils.formatClock(
+                timestampMillis = data.timestampMillis,
+                use24Hour = component.use24Hour,
+                showSeconds = component.showSeconds,
+                timeZoneId = component.timeZoneId,
+            )
+            val dateStr = TimeWidgetUtils.formatDate(data.timestampMillis, component.timeZoneId)
+            val tzTag = TimeWidgetUtils.formatUtcOffsetLabel(component.timeZoneId, data.timestampMillis)
+            val accentColor = component.accentHex?.let { parseComposeColor(it, accent) } ?: mutedText
             Column(modifier = clickMod) {
+                if (component.label.isNotBlank()) {
+                    val hdr = if (tzTag.isNotEmpty()) "${component.label} · $tzTag" else component.label
+                    Text(
+                        text = hdr.uppercase(Locale.getDefault()),
+                        style = TextStyle(color = ColorProvider(accentColor), fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                }
                 Text(
                     text = timeStr,
                     style = TextStyle(
                         color = ColorProvider(component.colorHex?.let { parseComposeColor(it, defaultText) } ?: defaultText),
-                        fontSize = component.sizeSp.coerceIn(18f, 44f).sp,
+                        fontSize = component.sizeSp.coerceIn(16f, 40f).sp,
                         fontWeight = FontWeight.Bold,
                     ),
                     maxLines = 1,
@@ -222,11 +231,7 @@ private fun RenderGlanceComponent(
                 if (component.showDate) {
                     Text(
                         text = dateStr,
-                        style = TextStyle(
-                            color = ColorProvider(component.accentHex?.let { parseComposeColor(it, accent) } ?: mutedText),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
+                        style = TextStyle(color = ColorProvider(accentColor), fontSize = 10.sp, fontWeight = FontWeight.Medium),
                         maxLines = 1,
                     )
                 }
@@ -250,11 +255,7 @@ private fun RenderGlanceComponent(
                     if (component.showPercentage) {
                         Text(
                             text = pctText,
-                            style = TextStyle(
-                                color = ColorProvider(defaultText),
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
+                            style = TextStyle(color = ColorProvider(defaultText), fontSize = 20.sp, fontWeight = FontWeight.Bold),
                             maxLines = 1,
                         )
                     }
@@ -276,6 +277,7 @@ private fun RenderGlanceComponent(
                 WidgetDataBinding.BATTERY_PERCENT -> (data.batteryPercent ?: 0) / 100f
                 WidgetDataBinding.RAM_USED_PERCENT -> (data.ramUsedPercent ?: 0) / 100f
                 WidgetDataBinding.STORAGE_USED_PERCENT -> (data.storageUsedPercent ?: 0) / 100f
+                WidgetDataBinding.CPU_USAGE_PERCENT -> (data.cpuUsagePercent ?: 0) / 100f
                 else -> component.value
             }.coerceIn(0f, 1f)
 
@@ -283,6 +285,7 @@ private fun RenderGlanceComponent(
                 WidgetDataBinding.BATTERY_PERCENT -> data.batteryPercent?.let { "$it%" } ?: "--"
                 WidgetDataBinding.RAM_USED_PERCENT -> data.ramUsedPercent?.let { "$it%" } ?: "--"
                 WidgetDataBinding.STORAGE_USED_PERCENT -> data.storageUsedPercent?.let { "$it%" } ?: "--"
+                WidgetDataBinding.CPU_USAGE_PERCENT -> data.cpuUsagePercent?.let { "$it%" } ?: "OS Locked"
                 else -> "${(fraction * 100).toInt()}%"
             }
 
@@ -293,30 +296,20 @@ private fun RenderGlanceComponent(
                 ) {
                     Text(
                         text = component.label.ifEmpty { "STATUS" },
-                        style = TextStyle(
-                            color = ColorProvider(mutedText),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
+                        style = TextStyle(color = ColorProvider(mutedText), fontSize = 10.sp, fontWeight = FontWeight.Bold),
                         modifier = GlanceModifier.defaultWeight(),
                         maxLines = 1,
                     )
                     Text(
                         text = valueText,
-                        style = TextStyle(
-                            color = ColorProvider(defaultText),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
+                        style = TextStyle(color = ColorProvider(defaultText), fontSize = 10.sp, fontWeight = FontWeight.Bold),
                         maxLines = 1,
                     )
                 }
                 Spacer(GlanceModifier.height(3.dp))
                 LinearProgressIndicator(
                     progress = fraction,
-                    modifier = GlanceModifier
-                        .fillMaxWidth()
-                        .height(component.heightDp.coerceIn(4, 14).dp),
+                    modifier = GlanceModifier.fillMaxWidth().height(component.heightDp.coerceIn(4, 14).dp),
                     color = ColorProvider(barColor),
                     backgroundColor = ColorProvider(trackColor),
                 )
@@ -327,7 +320,7 @@ private fun RenderGlanceComponent(
             val tint = component.tintHex?.let { parseComposeColor(it, accent) } ?: accent
             Text(
                 text = glyphForIcon(component.iconName),
-                style = TextStyle(color = ColorProvider(tint), fontSize = component.sizeDp.coerceIn(12, 26).sp),
+                style = TextStyle(color = ColorProvider(tint), fontSize = component.sizeDp.coerceIn(12, 24).sp),
                 modifier = clickMod,
             )
         }
@@ -337,7 +330,7 @@ private fun RenderGlanceComponent(
             val widthMod = component.widthDp?.let { GlanceModifier.width(it.dp) } ?: GlanceModifier.fillMaxWidth()
             Box(
                 modifier = widthMod
-                    .height(component.heightDp.coerceIn(1, 16).dp)
+                    .height(component.heightDp.coerceIn(1, 12).dp)
                     .cornerRadius(component.cornerRadiusDp.dp)
                     .background(fill.copy(alpha = component.opacity.coerceIn(0f, 1f))),
             ) {}
@@ -347,7 +340,7 @@ private fun RenderGlanceComponent(
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .height(36.dp)
+                    .height(32.dp)
                     .cornerRadius(component.cornerRadiusDp.dp)
                     .background(Color(0x22FFFFFF)),
                 contentAlignment = Alignment.Center,
@@ -364,15 +357,42 @@ private fun RenderGlanceComponent(
             val tint = component.accentHex?.let { parseComposeColor(it, accent) } ?: accent
             Column(modifier = clickMod) {
                 Text(
-                    text = data.weatherTempLabel ?: "No API",
-                    style = TextStyle(color = ColorProvider(tint), fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                    text = (data.weatherTempLabel ?: "No API") +
+                        (data.weatherFeelsLikeLabel?.let { " · $it" } ?: ""),
+                    style = TextStyle(color = ColorProvider(tint), fontSize = 17.sp, fontWeight = FontWeight.Bold),
                     maxLines = 1,
                 )
                 if (component.showCondition) {
+                    val src = data.weatherSourceLabel?.let { " [$it]" } ?: ""
                     Text(
-                        text = data.weatherConditionLabel ?: "Connect in Phase 6",
+                        text = (data.weatherConditionLabel ?: "Set city/GPS in Settings") + src,
                         style = TextStyle(color = ColorProvider(mutedText), fontSize = 10.sp),
                         maxLines = 1,
+                    )
+                }
+                if (component.showDetails && (data.weatherHumidityLabel != null || data.weatherWindLabel != null)) {
+                    val details = listOfNotNull(
+                        data.weatherHumidityLabel?.let { "H:$it" },
+                        data.weatherWindLabel?.let { "W:$it" },
+                    ).joinToString(" · ")
+                    Text(
+                        text = details,
+                        style = TextStyle(color = ColorProvider(tint), fontSize = 10.sp),
+                        maxLines = 1,
+                    )
+                }
+                if (component.showForecast && data.weatherHourlyLabel != null) {
+                    Text(
+                        text = data.weatherHourlyLabel.orEmpty(),
+                        style = TextStyle(color = ColorProvider(tint), fontSize = 9.sp),
+                        maxLines = 1,
+                    )
+                }
+                if (component.showForecast && data.weatherForecastLabel != null) {
+                    Text(
+                        text = data.weatherForecastLabel.orEmpty(),
+                        style = TextStyle(color = ColorProvider(mutedText), fontSize = 9.sp),
+                        maxLines = 2,
                     )
                 }
             }
@@ -391,7 +411,7 @@ private fun RenderGlanceComponent(
                         maxLines = 1,
                     )
                     Text(
-                        text = data.musicArtist ?: "Media binding (Phase 6)",
+                        text = data.musicArtist ?: "Media binding optional",
                         style = TextStyle(color = ColorProvider(mutedText), fontSize = 10.sp),
                         maxLines = 1,
                     )
@@ -419,6 +439,45 @@ private fun RenderGlanceComponent(
             }
         }
 
+        is WidgetComponent.Countdown -> {
+            val tint = component.accentHex?.let { parseComposeColor(it, accent) } ?: accent
+            val remaining = TimeWidgetUtils.formatCountdown(component.targetIsoDate, data.timestampMillis)
+            Column(modifier = clickMod) {
+                Text(
+                    text = "${component.label.uppercase(Locale.getDefault())} · ${component.targetIsoDate}",
+                    style = TextStyle(color = ColorProvider(tint), fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                )
+                Text(
+                    text = remaining,
+                    style = TextStyle(color = ColorProvider(defaultText), fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                )
+            }
+        }
+
+        is WidgetComponent.MetricTile -> {
+            val tint = component.accentHex?.let { parseComposeColor(it, accent) } ?: accent
+            val value = resolveBinding(component.binding, data).ifEmpty { component.fallbackValue }
+            Column(
+                modifier = clickMod
+                    .cornerRadius(8.dp)
+                    .background(tint.copy(alpha = 0.14f))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = component.label.uppercase(Locale.getDefault()),
+                    style = TextStyle(color = ColorProvider(tint), fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                )
+                Text(
+                    text = value,
+                    style = TextStyle(color = ColorProvider(defaultText), fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                )
+            }
+        }
+
         is WidgetComponent.Container -> {
             if (component.orientation == LayoutOrientation.ROW) {
                 Row(
@@ -426,9 +485,12 @@ private fun RenderGlanceComponent(
                     verticalAlignment = Alignment.Vertical.CenterVertically,
                 ) {
                     component.children.forEachIndexed { idx, child ->
-                        RenderGlanceComponent(context, child, spec, data, appWidgetId, onRefreshAction)
+                        val childMod = if (child is WidgetComponent.MetricTile || child is WidgetComponent.Countdown) {
+                            GlanceModifier.defaultWeight()
+                        } else GlanceModifier
+                        RenderGlanceComponent(context, child, spec, data, appWidgetId, onRefreshAction, childMod)
                         if (idx < component.children.lastIndex) {
-                            Spacer(GlanceModifier.width(component.spacingDp.dp))
+                            Spacer(GlanceModifier.width(component.spacingDp.coerceAtMost(8).dp))
                         }
                     }
                 }
@@ -437,7 +499,7 @@ private fun RenderGlanceComponent(
                     component.children.forEachIndexed { idx, child ->
                         RenderGlanceComponent(context, child, spec, data, appWidgetId, onRefreshAction)
                         if (idx < component.children.lastIndex) {
-                            Spacer(GlanceModifier.height(component.spacingDp.dp))
+                            Spacer(GlanceModifier.height(component.spacingDp.coerceAtMost(8).dp))
                         }
                     }
                 }
@@ -462,22 +524,35 @@ private fun resolveBinding(binding: WidgetDataBinding, data: WidgetRuntimeData):
     WidgetDataBinding.TIME_24H -> SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(data.timestampMillis))
     WidgetDataBinding.TIME_12H -> SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(data.timestampMillis))
     WidgetDataBinding.TIME_SECONDS -> SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(data.timestampMillis))
-    WidgetDataBinding.DATE_FULL -> SimpleDateFormat("EEEE, MMM dd", Locale.getDefault()).format(Date(data.timestampMillis))
-    WidgetDataBinding.DATE_SHORT -> SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(data.timestampMillis))
-    WidgetDataBinding.DAY_OF_WEEK -> SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(data.timestampMillis))
+    WidgetDataBinding.DATE_FULL -> SimpleDateFormat("EEE, MMM dd", Locale.getDefault()).format(Date(data.timestampMillis)).uppercase(Locale.getDefault())
+    WidgetDataBinding.DATE_SHORT -> SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date(data.timestampMillis)).uppercase(Locale.getDefault())
+    WidgetDataBinding.DAY_OF_WEEK -> SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(data.timestampMillis)).uppercase(Locale.getDefault())
     WidgetDataBinding.BATTERY_PERCENT -> data.batteryPercent?.let { "$it%" } ?: "--%"
     WidgetDataBinding.BATTERY_STATUS -> data.batteryStatusLabel
     WidgetDataBinding.BATTERY_TEMP -> data.batteryTempC?.let { "${"%.1f".format(Locale.US, it)}°C" } ?: "--°C"
+    WidgetDataBinding.BATTERY_HEALTH -> data.batteryHealthLabel
+    WidgetDataBinding.BATTERY_VOLTAGE -> data.batteryVoltageV?.let { "${"%.2f".format(Locale.US, it)}V" } ?: "--V"
+    WidgetDataBinding.BATTERY_PLUG_TYPE -> data.batteryPlugLabel
     WidgetDataBinding.RAM_USED_PERCENT -> data.ramUsedPercent?.let { "$it%" } ?: "--%"
     WidgetDataBinding.RAM_SUMMARY -> data.ramSummary
     WidgetDataBinding.STORAGE_USED_PERCENT -> data.storageUsedPercent?.let { "$it%" } ?: "--%"
     WidgetDataBinding.STORAGE_SUMMARY -> data.storageSummary
+    WidgetDataBinding.CPU_INFO -> data.cpuInfoLabel
+    WidgetDataBinding.CPU_USAGE_PERCENT -> data.cpuUsagePercent?.let { "$it%" } ?: "OS Locked"
+    WidgetDataBinding.SYSTEM_UPTIME -> data.systemUptimeLabel
     WidgetDataBinding.DEVICE_MODEL -> data.deviceModel
     WidgetDataBinding.ANDROID_VERSION -> data.androidVersion
     WidgetDataBinding.NETWORK_TYPE -> data.networkType
     WidgetDataBinding.NETWORK_STATUS -> if (data.networkConnected) "Connected" else "Offline"
-    WidgetDataBinding.WEATHER_TEMP -> data.weatherTempLabel ?: "--"
-    WidgetDataBinding.WEATHER_CONDITION -> data.weatherConditionLabel ?: "Not connected"
+    WidgetDataBinding.NETWORK_DOWN_SPEED -> data.networkDownSpeedLabel
+    WidgetDataBinding.NETWORK_UP_SPEED -> data.networkUpSpeedLabel
+    WidgetDataBinding.WEATHER_TEMP -> data.weatherTempLabel ?: "No API"
+    WidgetDataBinding.WEATHER_FEELS_LIKE -> data.weatherFeelsLikeLabel ?: "--"
+    WidgetDataBinding.WEATHER_CONDITION -> data.weatherConditionLabel ?: "Not set"
+    WidgetDataBinding.WEATHER_HUMIDITY -> data.weatherHumidityLabel ?: "--"
+    WidgetDataBinding.WEATHER_WIND -> data.weatherWindLabel ?: "--"
+    WidgetDataBinding.WEATHER_HOURLY -> data.weatherHourlyLabel ?: "Sync weather in Settings"
+    WidgetDataBinding.WEATHER_FORECAST -> data.weatherForecastLabel ?: "Set city in Settings"
     WidgetDataBinding.MUSIC_TITLE -> data.musicTitle ?: "No active track"
     WidgetDataBinding.MUSIC_ARTIST -> data.musicArtist ?: ""
     WidgetDataBinding.CALENDAR_NEXT_EVENT -> data.nextCalendarEvent ?: "No event"

@@ -210,9 +210,22 @@ class WidgetBuilderController(initial: WidgetSpec = createBlankSpec()) {
                 uri = "",
                 contentDescription = "Custom Image",
             )
-            "weather" -> WidgetComponent.WeatherInfo(id = cid, showCondition = true, accentHex = accent)
+            "weather" -> WidgetComponent.WeatherInfo(id = cid, showCondition = true, showDetails = true, accentHex = accent)
             "music" -> WidgetComponent.MusicControls(id = cid, showTrackInfo = true, accentHex = accent)
             "calendar" -> WidgetComponent.CalendarInfo(id = cid, accentHex = accent)
+            "countdown" -> WidgetComponent.Countdown(
+                id = cid,
+                label = "EVENT",
+                targetIsoDate = "2027-01-01",
+                accentHex = accent,
+            )
+            "metric_tile" -> WidgetComponent.MetricTile(
+                id = cid,
+                label = "TEMP",
+                fallbackValue = "--",
+                accentHex = accent,
+                binding = WidgetDataBinding.BATTERY_TEMP,
+            )
             else -> return currentSpec
         }
         return commit(currentSpec.copy(components = currentSpec.components + component))

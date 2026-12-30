@@ -149,7 +149,68 @@ private fun WidgetXRoot(
     var aiConfig by remember { mutableStateOf(app.aiCredentialStore.loadConfig()) }
     var weatherState by remember { mutableStateOf(app.weatherProvider.readCachedState()) }
     var marketState by remember { mutableStateOf(app.marketProvider.readCachedState()) }
+    var autoLocationEnabled by remember { mutableStateOf(app.externalDataCache.isAutoLocationEnabled()) }
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
+
+    val syncFromDeviceGps: (Boolean) -> Unit = { forceFetch ->
+        scope.launch {
+            if (!com.widgetx.data.system.DeviceLocationHelper.hasAnyLocationPermission(app)) {
+                snackbarHostState.showSnackbar("Location permission required — or enter a city manually below.")
+                return@launch
+            }
+            if (forceFetch) weatherState = com.widgetx.data.model.DataFeedState.Loading
+            val coords = com.widgetx.data.system.DeviceLocationHelper.fetchBestCoordinates(app)
+            if (coords == null) {
+                if (forceFetch) {
+                    weatherState = com.widgetx.data.model.DataFeedState.Error(
+                        "Unable to read GPS fix. Enable Location or enter a city manually."
+                    )
+                }
+                return@launch
+            }
+            val prev = app.externalDataCache.getWeatherLocation()
+            val moved = prev == null || com.widgetx.data.system.DeviceLocationHelper.hasMovedSignificantly(
+                prev.latitude,
+                prev.longitude,
+                coords.latitude,
+                coords.longitude,
+                thresholdMeters = 1_000f,
+            )
+            if (forceFetch || moved) {
+                app.externalDataCache.setAutoLocationEnabled(true)
+                autoLocationEnabled = true
+                weatherState = app.weatherProvider.configureCoordinatesAndFetch(coords.latitude, coords.longitude)
+                onRefreshTelemetry()
+                WidgetXGlanceWidget.updateAll(app)
+                if (forceFetch) {
+                    val precision = if (coords.isPrecise) "precise GPS" else "approximate location"
+                    snackbarHostState.showSnackbar("Weather synced using $precision.")
+                }
+            }
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val fine = grants[android.Manifest.permission.ACCESS_FINE_LOCATION] == true
+        val coarse = grants[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (fine || coarse) {
+            syncFromDeviceGps(true)
+        } else {
+            app.externalDataCache.setAutoLocationEnabled(false)
+            autoLocationEnabled = false
+            scope.launch {
+                snackbarHostState.showSnackbar("Location denied. Use Manual City Fallback to get live weather.")
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (autoLocationEnabled && com.widgetx.data.system.DeviceLocationHelper.hasAnyLocationPermission(app)) {
+            syncFromDeviceGps(false)
+        }
+    }
 
     val exportSingleLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -466,6 +527,7 @@ private fun WidgetXRoot(
                             aiConfig = aiConfig,
                             weatherState = weatherState,
                             marketState = marketState,
+                            autoLocationEnabled = autoLocationEnabled,
                             runtimeData = runtimeData,
                             onThemeModeChange = { scope.launch { app.preferences.setThemeMode(it) } },
                             onAccentChange = { scope.launch { app.preferences.setAccentPreset(it) } },
@@ -493,8 +555,36 @@ private fun WidgetXRoot(
                                     snackbarHostState.showSnackbar("Stored API key cleared.")
                                 }
                             },
+                            onUseDeviceLocation = {
+                                if (com.widgetx.data.system.DeviceLocationHelper.hasFineLocationPermission(app)) {
+                                    syncFromDeviceGps(true)
+                                } else {
+                                    locationPermissionLauncher.launch(
+                                        arrayOf(
+                                            android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        )
+                                    )
+                                }
+                            },
+                            onToggleAutoLocation = { enabled ->
+                                if (enabled && !com.widgetx.data.system.DeviceLocationHelper.hasAnyLocationPermission(app)) {
+                                    locationPermissionLauncher.launch(
+                                        arrayOf(
+                                            android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        )
+                                    )
+                                } else {
+                                    app.externalDataCache.setAutoLocationEnabled(enabled)
+                                    autoLocationEnabled = enabled
+                                    if (enabled) syncFromDeviceGps(false)
+                                }
+                            },
                             onSyncWeatherCity = { city ->
                                 scope.launch {
+                                    app.externalDataCache.setAutoLocationEnabled(false)
+                                    autoLocationEnabled = false
                                     weatherState = com.widgetx.data.model.DataFeedState.Loading
                                     weatherState = app.weatherProvider.configureCityAndFetch(city)
                                     onRefreshTelemetry()

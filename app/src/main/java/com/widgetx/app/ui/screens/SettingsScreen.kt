@@ -58,6 +58,7 @@ fun SettingsScreen(
     aiConfig: AiConfig,
     weatherState: DataFeedState<WeatherSnapshot>,
     marketState: DataFeedState<MarketSnapshot>,
+    autoLocationEnabled: Boolean,
     runtimeData: WidgetRuntimeData,
     onThemeModeChange: (ThemeMode) -> Unit,
     onAccentChange: (AccentPreset) -> Unit,
@@ -65,6 +66,8 @@ fun SettingsScreen(
     onRefreshIntervalChange: (Int) -> Unit,
     onSaveAiConfig: (AiProvider, String, String, String?) -> Unit,
     onClearAiKey: () -> Unit,
+    onUseDeviceLocation: () -> Unit,
+    onToggleAutoLocation: (Boolean) -> Unit,
     onSyncWeatherCity: (String) -> Unit,
     onRefreshWeather: () -> Unit,
     onRefreshMarkets: () -> Unit,
@@ -122,39 +125,79 @@ fun SettingsScreen(
             }
         }
 
-        // Live external data feeds (Phase 6)
+        // Live external data feeds (Open-Meteo primary + wttr.in fallback + Precise GPS)
         item {
             GlassCard {
                 CyberSectionHeader(
-                    title = "Live Data Feeds",
-                    subtitle = "Keyless Open-Meteo weather & Frankfurter/CoinGecko markets",
+                    title = "Live Weather & Markets",
+                    subtitle = "Free Open-Meteo (wttr.in fallback) · Precise GPS + manual city",
                 )
                 Spacer(Modifier.height(8.dp))
                 FeedStatusBadge(weatherState, label = "Weather")
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 when (weatherState) {
-                    is DataFeedState.Fresh -> Text(
-                        "${weatherState.data.locationLabel}: ${String.format(Locale.US, "%.1f°C", weatherState.data.temperatureC)} · ${weatherState.data.conditionLabel}" +
-                            (weatherState.data.humidityPercent?.let { " · Humidity $it%" } ?: ""),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textPrimary,
-                    )
+                    is DataFeedState.Fresh -> {
+                        val w = weatherState.data
+                        Text(
+                            "${w.locationLabel} (${String.format(Locale.US, "%.3f, %.3f", w.latitude, w.longitude)}) · ${w.sourceLabel}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.accentPrimary,
+                        )
+                        Text(
+                            String.format(Locale.US, "%.1f°C", w.temperatureC) +
+                                (w.feelsLikeC?.let { String.format(Locale.US, " (Feels %.1f°C)", it) } ?: "") +
+                                " · ${w.conditionLabel}" +
+                                (w.humidityPercent?.let { " · Humidity $it%" } ?: "") +
+                                (w.windSpeedKmh?.let { String.format(Locale.US, " · Wind %.1f km/h", it) } ?: ""),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textPrimary,
+                        )
+                        com.widgetx.data.system.TelemetryFormatter.formatHourlySummary(w.hourlyPoints)?.let {
+                            Text("Hourly: $it", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                        }
+                        com.widgetx.data.system.TelemetryFormatter.formatForecastSummary(w.forecastDays, maxDays = 7)?.let {
+                            Text("7-Day: $it", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                        }
+                    }
 
                     is DataFeedState.Stale -> Text(
-                        "${weatherState.data.locationLabel}: ${String.format(Locale.US, "%.1f°C", weatherState.data.temperatureC)} (Stale: ${weatherState.reason})",
+                        "${weatherState.data.locationLabel}: ${String.format(Locale.US, "%.1f°C", weatherState.data.temperatureC)} [${weatherState.data.sourceLabel}] (Stale: ${weatherState.reason})",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.statusWarn,
                     )
 
                     is DataFeedState.Error -> Text(weatherState.message, style = MaterialTheme.typography.bodyMedium, color = colors.statusError)
-                    DataFeedState.Loading -> Text("Syncing weather…", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                    DataFeedState.NotConfigured -> Text("Enter any city below to enable weather widgets.", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                    DataFeedState.Loading -> Text("Syncing weather & GPS coordinates…", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                    DataFeedState.NotConfigured -> Text("Use precise GPS or enter any city below (no API key needed).", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
+                CyberPrimaryButton(
+                    label = "Use Precise GPS Location",
+                    icon = Icons.Rounded.CloudSync,
+                    onClick = onUseDeviceLocation,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Auto-refresh when moved ≥ 1 km",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary,
+                    )
+                    androidx.compose.material3.Switch(
+                        checked = autoLocationEnabled,
+                        onCheckedChange = onToggleAutoLocation,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = cityInput,
                     onValueChange = { cityInput = it },
-                    label = { Text("Weather City") },
+                    label = { Text("Manual City Fallback") },
                     placeholder = { Text("e.g. Dhaka, Tokyo, London") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
@@ -162,12 +205,13 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CyberPrimaryButton(
-                        label = "Sync City",
-                        icon = Icons.Rounded.CloudSync,
+                    OutlinedButton(
                         onClick = { if (cityInput.isNotBlank()) onSyncWeatherCity(cityInput) },
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f),
-                    )
+                    ) {
+                        Text("Sync City")
+                    }
                     OutlinedButton(
                         onClick = onRefreshWeather,
                         shape = RoundedCornerShape(14.dp),

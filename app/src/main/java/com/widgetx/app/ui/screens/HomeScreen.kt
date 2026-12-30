@@ -46,9 +46,10 @@ fun HomeScreen(
 ) {
     val colors = WidgetXThemeTokens.colors
     val featured = listOfNotNull(
-        BuiltInWidgetTemplates.all.find { it.id == "tpl_neon_clock" },
-        BuiltInWidgetTemplates.all.find { it.id == "tpl_cyber_battery" },
-        BuiltInWidgetTemplates.all.find { it.id == "tpl_sys_hud" },
+        BuiltInWidgetTemplates.all.find { it.id == "tpl_netrunner_hud" },
+        BuiltInWidgetTemplates.all.find { it.id == "tpl_thermal_reactor" },
+        BuiltInWidgetTemplates.all.find { it.id == "tpl_storm_radar" },
+        BuiltInWidgetTemplates.all.find { it.id == "tpl_world_triad" },
     )
 
     LazyColumn(
@@ -63,7 +64,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    NeonBadge("Studio v1.0")
+                    NeonBadge("Studio v1.1 · ${BuiltInWidgetTemplates.all.size} Widgets")
                     IconButton(onClick = onRefreshTelemetry) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
@@ -79,7 +80,7 @@ fun HomeScreen(
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "AI-Powered Android Widget Studio · Modular 12-module architecture with real system telemetry and validated JSON rendering.",
+                    text = "Cyberpunk AI Widget Studio · Battery thermal & health, live weather & forecast, world clock, countdown, CPU, and network speed widgets.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.textSecondary,
                     modifier = Modifier.padding(top = 6.dp),
@@ -104,7 +105,7 @@ fun HomeScreen(
         item {
             CyberSectionHeader(
                 title = "Live System Telemetry",
-                subtitle = runtimeData.deviceModel,
+                subtitle = "${runtimeData.deviceModel} · ${runtimeData.cpuInfoLabel}",
             )
             Spacer(Modifier.height(10.dp))
             Row(
@@ -114,19 +115,20 @@ fun HomeScreen(
                 TelemetryTile(
                     label = "BATTERY",
                     value = runtimeData.batteryPercent?.let { "$it%" } ?: "--",
-                    sub = runtimeData.batteryStatusLabel,
+                    sub = runtimeData.batteryTempC?.let { "${"%.1f".format(java.util.Locale.US, it)}°C · ${runtimeData.batteryHealthLabel}" }
+                        ?: runtimeData.batteryHealthLabel,
                     modifier = Modifier.weight(1f),
                 )
                 TelemetryTile(
                     label = "RAM",
                     value = runtimeData.ramUsedPercent?.let { "$it%" } ?: "--",
-                    sub = runtimeData.ramSummary,
+                    sub = runtimeData.systemUptimeLabel,
                     modifier = Modifier.weight(1f),
                 )
                 TelemetryTile(
                     label = "NET",
                     value = runtimeData.networkType,
-                    sub = if (runtimeData.networkConnected) "Online" else "Offline",
+                    sub = runtimeData.networkDownSpeedLabel,
                     modifier = Modifier.weight(1f),
                 )
             }

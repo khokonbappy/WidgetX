@@ -22,7 +22,9 @@ import com.widgetx.core.model.WidgetSpec
  */
 object BuiltInWidgetTemplates {
 
-    val all: List<WidgetSpec> = listOf(
+    val all: List<WidgetSpec> get() = coreTemplates + CyberpunkPackTemplates.all
+
+    private val coreTemplates: List<WidgetSpec> = listOf(
         // A. Clock & Time
         WidgetSpec(
             id = "tpl_neon_clock",

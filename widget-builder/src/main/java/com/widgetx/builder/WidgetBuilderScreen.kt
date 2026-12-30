@@ -571,9 +571,15 @@ private fun ComponentPropertyEditor(
                         WidgetDataBinding.NONE,
                         WidgetDataBinding.DEVICE_MODEL,
                         WidgetDataBinding.NETWORK_TYPE,
+                        WidgetDataBinding.NETWORK_DOWN_SPEED,
                         WidgetDataBinding.BATTERY_PERCENT,
-                        WidgetDataBinding.RAM_SUMMARY,
-                        WidgetDataBinding.STORAGE_SUMMARY,
+                        WidgetDataBinding.BATTERY_TEMP,
+                        WidgetDataBinding.BATTERY_HEALTH,
+                        WidgetDataBinding.CPU_INFO,
+                        WidgetDataBinding.SYSTEM_UPTIME,
+                        WidgetDataBinding.WEATHER_TEMP,
+                        WidgetDataBinding.WEATHER_HUMIDITY,
+                        WidgetDataBinding.WEATHER_FORECAST,
                     ).forEach { bind ->
                         FilterChip(
                             selected = component.binding == bind,
@@ -585,6 +591,24 @@ private fun ComponentPropertyEditor(
             }
 
             is WidgetComponent.Clock -> {
+                OutlinedTextField(
+                    value = component.label,
+                    onValueChange = { onUpdate(component.copy(label = it.take(32))) },
+                    label = { Text("Clock Label (optional)") },
+                    placeholder = { Text("e.g. DHAKA, TOKYO, LOCAL") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Time Zone", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(null to "Local", "UTC" to "UTC", "Asia/Dhaka" to "Dhaka", "Asia/Tokyo" to "Tokyo", "Europe/London" to "London", "America/New_York" to "NYC").forEach { (tzId, label) ->
+                        FilterChip(
+                            selected = component.timeZoneId == tzId,
+                            onClick = { onUpdate(component.copy(timeZoneId = tzId)) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -615,6 +639,57 @@ private fun ComponentPropertyEditor(
                     onValueChange = { onUpdate(component.copy(sizeSp = it)) },
                     valueRange = 18f..56f,
                 )
+            }
+
+            is WidgetComponent.Countdown -> {
+                OutlinedTextField(
+                    value = component.label,
+                    onValueChange = { onUpdate(component.copy(label = it.take(40))) },
+                    label = { Text("Countdown Label") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = component.targetIsoDate,
+                    onValueChange = { onUpdate(component.copy(targetIsoDate = it.take(10))) },
+                    label = { Text("Target Date (YYYY-MM-DD)") },
+                    placeholder = { Text("2027-01-01") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            is WidgetComponent.MetricTile -> {
+                OutlinedTextField(
+                    value = component.label,
+                    onValueChange = { onUpdate(component.copy(label = it.take(32))) },
+                    label = { Text("Tile Label") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Metric Binding", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        WidgetDataBinding.BATTERY_TEMP,
+                        WidgetDataBinding.BATTERY_HEALTH,
+                        WidgetDataBinding.BATTERY_VOLTAGE,
+                        WidgetDataBinding.BATTERY_PLUG_TYPE,
+                        WidgetDataBinding.CPU_INFO,
+                        WidgetDataBinding.CPU_USAGE_PERCENT,
+                        WidgetDataBinding.SYSTEM_UPTIME,
+                        WidgetDataBinding.NETWORK_DOWN_SPEED,
+                        WidgetDataBinding.NETWORK_UP_SPEED,
+                        WidgetDataBinding.WEATHER_TEMP,
+                        WidgetDataBinding.WEATHER_HUMIDITY,
+                        WidgetDataBinding.WEATHER_WIND,
+                    ).forEach { bind ->
+                        FilterChip(
+                            selected = component.binding == bind,
+                            onClick = { onUpdate(component.copy(binding = bind)) },
+                            label = { Text(bind.name.replace('_', ' ')) },
+                        )
+                    }
+                }
             }
 
             is WidgetComponent.ProgressBar -> {
